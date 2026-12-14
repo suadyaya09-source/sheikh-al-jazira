@@ -42,7 +42,7 @@ export class Sound {
       default:this.tone(194,.19,.17)
     }
   }
-  update(p,yaw,weather,combat,fire){
+  update(p,yaw,weather,combat,fire,film){
     if(!this.c)return
     let t=this.c.currentTime,rain=weather==='rain'
     this.filter.frequency.setTargetAtTime((rain?4200:weather==='dust'?950:410)+110*Math.sin(t*.4),t,.5)
@@ -53,11 +53,24 @@ export class Sound {
       if(fire&&d<11)this.noiseAt(860+Math.random()*2800,.046+Math.random()*.12,.42/(1+d*.5),Math.sin(yaw-Math.atan2(-p.x,-p.z)))
       if(rain&&Math.random()<.005)this.noiseAt(97,1.8,2)
     }
+    if(t>(this.ambient||0)){
+      this.ambient=t+1.25+Math.random()*1.5
+      if(p.mounted)this.noiseAt(240,.62,.23)
+      if(p.speed>1)this.noiseAt(2320,.28,.045)
+      if(p.z< -30&&p.z> -68&&Math.abs(p.x)<14){
+        this.tone(716,.23,.021);this.tone(938,.48,.024,.16)
+        this.noiseAt(390,1.8,.061,Math.sin(t))
+      }else if(Math.hypot(p.x+7.7,p.z+21.9)<9){
+        this.tone(553,.42,.039);this.tone(1011,.35,.032)
+      }else if(!film&&Math.random()<.27){
+        this.tone(1120,.37,.023,0,1600);this.tone(1400,.25,.017,.4,960)
+      }
+    }
     if(t<this.next)return
     let melody=[0,7,12,13,12,7,8,7,5,4,5,7,4,1,0,-5,0,12,7,8,5,7,5,4,1,0,4,1,0,-5,0,7]
     let i=this.note++%melody.length,hz=146.83*2**(melody[i]/12),v=this.settings.music/100
     if(!combat&&i===0&&this.note>1){this.next=t+8;return}
-    this.next=t+(combat?.22:.37)*(i%4===0?2:1)
+    this.next=t+(combat?.22:film?.53:.37)*(i%4===0?2:1)
     this.tone(hz,1.5,v*.127);this.tone(hz*2.002,.63,v*.056);this.tone(hz*3,.23,v*.027)
     if(i%4===0)this.tone(73.415,2.3,v*.17)
     if(combat)this.tone(110,.28,v*.38,0,40)

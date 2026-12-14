@@ -134,3 +134,25 @@ test('Saddle motion is phase-locked with the rider throughout the gait transitio
     assert.ok(Math.abs((point(r,'hips').y-point(a,'barrel').y)-.44)<.00001)
   }
 })
+
+for(const mounted of [true,false]){
+  test((mounted?'Hooves':'Boots')+' follow uneven terrain in rotated world coordinates',()=>{
+    const a=mounted?horse():human()
+    const ground=(x,z)=>.18*z
+    a.root.rotation.y=Math.PI/2
+    pose(a,{ground})
+    const limb=mounted?'fetlockF':'boot'
+    assert.ok(point(a,limb+'-1').y-point(a,limb+'1').y>.03)
+  })
+}
+test('Wind deflects fabric, with follow-through after it stops',()=>{
+  const a=human(),b=human()
+  for(let i=0;i<60;i++){
+    pose(a,{wind:2,time:i/60})
+    pose(b,{wind:0,time:i/60})
+  }
+  const angle=o=>o.root.getObjectByName('sash').rotation.x
+  assert.ok(angle(a)>angle(b)+.01)
+  pose(a,{wind:0,time:1})
+  assert.ok(angle(a)>angle(b)+.01)
+})

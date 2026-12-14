@@ -87,13 +87,14 @@ export function atmosphere(scene,renderer){
   motes.frustumCulled=false;scene.add(motes)
   const C=c=>new T.Color(c)
   const colors=[0x425f91,0xfde1bc,0xffac6d,0xe4b187,0x8a9ba9,0x94bcff,0xfff2db,0xff9b50,0x91b3ee,0xc5e2ff,0x817e9d,0xffd49d].map(C)
+  const smoke=Array.from({length:11},()=>{let s=new T.Sprite(new T.SpriteMaterial({color:0xc0a998,transparent:true,map:glow,depthWrite:false}));fire.add(s);return s})
   let shadowSize=0
   return function update(t,hour,camera,player,weather,preset,lit=true,menu=false){
     let theta=(hour-6)*PI/12,alt=sin(theta),day=clamp((alt+.17)*3.6),dusk=clamp(1-abs(alt-.045)*3.4)
     let storm=weather==='dust'?.86:weather==='rain'?.68:0
     sky.position.copy(camera.position)
     u.clock.value=t;u.day.value=day;u.dusk.value=dusk;u.storm.value=storm
-    dir.set(cos(theta)*.73,Math.max(.145,alt+.05),-.56+.12*sin(theta)).normalize()
+    dir.set(cos(theta)*.73,Math.max(.24,alt+.06),-.56+.12*sin(theta)).normalize()
     if(alt<-.16)dir.set(-.46,.32+(-alt-.16)*.28,-.83).normalize()
     let horizon=u.horizon.value.copy(colors[0]).lerp(colors[1],day).lerp(colors[2],dusk).lerp(colors[weather==='rain'?4:3],storm)
     scene.fog.color.copy(horizon)
@@ -101,6 +102,7 @@ export function atmosphere(scene,renderer){
     key.color.copy(colors[5]).lerp(colors[6],day).lerp(colors[7],dusk*.84)
     key.intensity=(1.02+day*2.05)*(1-storm*.72)
     let anchor=v.copy(player);anchor.y=Math.max(0,anchor.y)
+    if(alt>-.13&&alt<.35)anchor.y+=.5
     key.position.copy(anchor).addScaledVector(dir,54);key.target.position.copy(anchor)
     fill.color.copy(colors[8]).lerp(colors[9],day)
     fill.groundColor.copy(colors[10]).lerp(colors[11],day)
@@ -108,7 +110,7 @@ export function atmosphere(scene,renderer){
     bounce.intensity=menu?1.29:.32
     bounce.color.set(menu?0xffdda7:day<.4?0x90c2ff:0xffe2bb)
     renderer.toneMappingExposure=1.03+.18*(1-day)
-    const size=[0,1024,2048,4096][preset]
+    const size=[0,1024,2048,3072,4096][preset]
     if(size!==shadowSize){
       renderer.shadowMap.enabled=!!size;key.castShadow=!!size
       key.shadow.mapSize.setScalar(size||512)
@@ -117,6 +119,7 @@ export function atmosphere(scene,renderer){
     flame.intensity=lit?(15+sin(t*12)*1.3+cos(t*27)*.72):0
     far.intensity=(1-day)*42;fire.visible=lit
     if(lit){
+      smoke.forEach((s,i)=>{let k=(i*.359+t*.388)%1;s.position.set(k*k*(weather==='wind'?2.5:.88)+.11*sin(i+t*2),.58+k*2.6,.14*cos(t+i));s.scale.setScalar(.5+1.7*k);s.material.opacity=.105*sin(k*PI)})
       planes.forEach((o,i)=>{let h=.49+.22*sin(t*9+i*1.2)+.12*cos(t*17-i*.52);o.position.y=.21+h*.3;o.scale.set(.28+h*.2,h*1.41,1)})
       for(let i=0;i<data.length;i+=3){
         let l=(t*.78+i*.481)%1

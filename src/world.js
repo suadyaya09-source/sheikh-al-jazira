@@ -5,6 +5,8 @@ import {landscape,shade,height,addProps,PI,cos,sin,hypot,clamp} from './land.js'
 import {atmosphere} from './sky.js'
 import {createSim} from './simulation.js'
 
+import {trails} from './trails.js'
+import {lens} from './lens.js'
 import {turn,angleDiff} from './sim-navigation.js'
 
 export const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
@@ -31,7 +33,7 @@ export async function world(g,canvas){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,innerWidth/innerHeight,.055,590)
   const boxes=[]
   const addBox=(x,z,w,d,h,ry=0,y=height(x,z))=>boxes.push({x,z,w,d,h,ry,y})
-  const air=atmosphere(scene,renderer)
+  const air=atmosphere(scene,renderer),post=lens(renderer),trail=trails(scene)
   let ground=await landscape(scene,addBox)
   let village=buildSettlement(scene,height,addBox)
   addBox(0,0,.84,.84,.29)
@@ -43,6 +45,8 @@ export async function world(g,canvas){
     const mount=role==='horse'
     let obj=mount?horse(variant):human(role,variant)
     let mark=new T.Mesh(shadow,smat)
+    if(obj.root.isLOD&&id!=='saud'&&id!=='horse'&&id!=='rival'&&id!=='ibrahim'&&id!=='mohammed')
+      obj.root.levels[1].distance=mount?13:7.5
     mark.scale.set(mount?1.48:1.08,1,mount?2.33:.84)
     scene.add(obj.root,mark)
     let unit={x,z,y:height(x,z),yaw,speed:0,phase:0,mark,obj,id,route,way:0,mount}
@@ -51,10 +55,13 @@ export async function world(g,canvas){
   const hero=actor('saud','saud',0,1.7,PI),mare=actor('horse','horse',5,-5,PI)
   actor('mohammed','mohammed',-1.74,0,1.28)
   actor('ibrahim','ibrahim',1.74,0,-1.28)
+  actor('salem','merchant',0,-2.4,0,4)
   const messenger=actor('messenger','messenger',0,-2.45,0)
   actor('guard','guard',1.32,-2.67,-.37)
   actor('rival','rival',13,-10,-1.15)
   actor('merchant','merchant',4,-42,-1.33)
+  actor('smith','villager',-7.7,-21.9,2.6,8)
+  actor('farmer','villager',25,-16,PI,5)
   actor('wellGuard','guard',-4.5,-44,.75,2)
   actor('stable','horse',7.8,-20,PI*.33,1)
   actor('vigil','guard',-2.35,-26,0,3)
@@ -68,7 +75,7 @@ export async function world(g,canvas){
   routes.forEach((route,i)=>actor('npc'+i,i%3?'villager':'guard',...route[0],0,i+3,route))
   g.entities=entities
   function resize(){
-    let ratio=[.58,.8,1,1.32][g.o.preset]
+    let ratio=[.57,.78,1,1.11,1.24][g.o.preset]
     renderer.setPixelRatio(Math.min(devicePixelRatio*ratio,ratio*1.24))
     renderer.setSize(innerWidth,innerHeight,false)
     cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
@@ -92,7 +99,7 @@ export async function world(g,canvas){
       pos.set(-1.73+sin(t*.133)*.19,1.26+.04*sin(t*.126),-4.35)
       target.set(-.96,1.04,-8.5);fov=39
     }else if(film){
-      let role=g.line[0],frame=frames[role];style=role+g.index
+      let role=g.line[0],frame=frames[role]||frames.messenger;style=role+g.index
       pos.fromArray(frame[0]);target.fromArray(frame[1]);fov=frame[2]
       pos.x+=.22*(g.elapsed/g.line[1]-.5)
       if(role==='messenger'||role==='scout')target.z=messenger.z
@@ -132,23 +139,24 @@ export async function world(g,canvas){
     g.dirty=false
     t+=dt
     const zone=menu?{x:-3,y:0,z:-8}:p
-    const time=menu?17.54:film&&g.seq==='intro'?2:film&&g.seq==='muster'?2.5:film?4.1667:s.hour
+    const time=menu?17.54:film&&g.seq==='intro'?2:film&&g.seq==='muster'?2.5:film&&g.seq==='saqr'?5.58:film?4.1667:s.hour
     let weather=menu||film?'clear':s.weather
+    let wind=weather==='dust'?2.5:weather==='wind'?1.5:.54
     const role=film?g.line[0]:'',rp=film&&g.seq==='report',cinema=film||g.mode==='council'
-    const campLit=menu||!s.chapter||(film&&g.seq!=='report')||s.stage==='free'
+    const campLit=menu||!s.chapter||(film&&['intro','muster'].includes(g.seq))||s.stage==='free'
     if(menu||film)ride=0
     else ride=blend(ride,p.mounted?1:0,dt*9)
     sit=film?1:blend(sit,cinema?1:0,dt*7)
     kin=blend(kin,clamp((p.speed-3.3)/3),dt*5)
     armed=blend(armed,g.enemy||p.attack||p.block||g.draw>0?1:0,dt*11)
-    let soundStep=0
+    let soundStep=0,step=0
     if(!menu&&!film){
       if(p.mounted)Object.assign(h,{x:p.x,y:p.y,z:p.z,yaw:p.yaw,speed:p.speed})
       advance(h,dt,true)
       if(p.mounted)p.phase=h.phase
       else advance(p,dt)
       soundStep=Math.floor(p.phase/PI)
-      if(soundStep!==lastStep&&p.speed>.8&&p.grounded)g.sound.play(p.mounted?'hoof':p.z< -27&&p.z>-76?'stone':'step')
+      if(soundStep!==lastStep&&p.speed>.8&&p.grounded){step=soundStep?1:-1;g.sound.play(p.mounted?'hoof':p.z< -27&&p.z>-76?'stone':'step')}
       lastStep=soundStep
     }
     if(menu){
@@ -175,18 +183,30 @@ export async function world(g,canvas){
     }else Object.assign(messenger,{x:-3.12,z:-5.08,speed:0,yaw:1.2})
     for(let a of actors){
       const id=a.id,far=distance(a,zone)
-      let visible=far<([29,42,57,76][g.o.preset])&&(id!=='guard'||(rp&&g.index>=5))&&!(id==='mohammed'&&s.orders[0]==='envoy'&&!film&&!menu)
+      let visible=far<([28,40,56,74,95][g.o.preset])&&(id!=='guard'||(rp&&g.index>=5))&&!(id==='mohammed'&&s.orders[0]==='envoy'&&!film&&!menu)
+      if(id==='salem')visible=film&&g.seq==='salem'
+      if(id==='messenger'&&film&&g.seq==='salem')visible=false
       if(id==='rival'&&g.enemy)Object.assign(a,g.enemy)
       if(id==='rival'&&!g.enemy)Object.assign(a,{x:13,z:-10,y:0,speed:0,yaw:-1.1})
       if(a.route&&far<75){
         let night=time<5||time>20
         let target=a.route[a.way]
         if((night||weather==='dust')&&id.startsWith('npc')&&Number(id.slice(3))%3===1)target=a.route[0]
-        if(sim.navigate(a,...target,night?.83:1.27,dt))a.way=(a.way+1)%a.route.length
+        let hurry=!menu&&!film&&(g.enemy||g.draw>0||p.mounted&&p.speed>5)
+        if(hurry&&far<3.7){
+          let dx=(a.x-p.x)/Math.max(far,.5),dz=(a.z-p.z)/Math.max(far,.5)
+          sim.navigate(a,a.x+dx*2,a.z+dz*2,2.38,dt)
+        }else if(!menu&&!film&&far<1.8){
+          a.speed=0;a.yaw=turn(a.yaw,Math.atan2(p.x-a.x,p.z-a.z),dt*4)
+        }else if(sim.navigate(a,...target,(night?.83:1.23)+a.way*.07,dt))a.way=(a.way+1)%a.route.length
       }
       a.mark.visible=a.obj.root.visible=visible
       if(!visible)continue
       if(a!==hero&&a!==mare)advance(a,dt,a.mount)
+      if(['smith','farmer','merchant','wellGuard','vigil','warden'].includes(id)){
+        if(!menu&&far<4)a.yaw=turn(a.yaw,Math.atan2(p.x-a.x,p.z-a.z),dt*3.2)
+        else a.yaw=turn(a.yaw,({smith:2.6,farmer:PI,merchant:-1.33,wellGuard:.75,vigil:0,warden:0})[id]+.42*sin(t*.92+a.x),dt*1.3)
+      }
       a.obj.root.position.set(a.x,a.y,a.z)
       a.obj.root.rotation.y=a.yaw
       a.mark.position.set(a.x,height(a.x,a.z)+.026,a.z);a.mark.rotation.y=a.yaw
@@ -194,21 +214,23 @@ export async function world(g,canvas){
       if(far>23&&a.tick>0){a.tick-=dt;continue}
       a.tick=.08
       const leader=a===hero,uncle=id==='ibrahim'||id==='mohammed'
-      let speaking=id===role||(id==='messenger'&&role==='scout')
+      let speaking=id===role||(id==='messenger'&&(role==='scout'||role==='saqr'))
       if(leader&&film&&g.seq==='intro'&&g.index===0)speaking=false
       let mood=leader&&!menu&&!film?p:id==='rival'&&g.enemy?g.enemy:{}
       let jump=(leader||a===mare&&p.mounted)&&!menu&&!film&&!p.grounded?clamp(.25+Math.abs(p.vy)*.21):0
-      a.obj.update(dt,{...mood,time:t,phase:a.phase,speed:a.speed,ride:leader||a===mare?ride:0,tack:a===mare?s.tack:0,
-        sit:leader?(menu?0:sit):uncle?1:0,talk:speaking?1:0,jump,
+      a.obj.update(dt,{...mood,wind,ground:!jump&&(!leader||!p.mounted)&&!uncle?height:null,time:t,phase:a.phase,speed:a.speed,ride:leader||a===mare?ride:0,tack:a===mare?s.tack:0,
+        sit:leader?(menu?0:sit):uncle?1:0,talk:speaking?1:(!menu&&far<3.8&&(a.route||id==='merchant'||id==='wellGuard')?.74:id==='smith'||id==='farmer'?.58:0),jump,
         drink:leader&&film&&g.seq==='intro'&&!g.index?clamp(Math.min(g.elapsed*1.15,(4-g.elapsed)*1.4)):0,
         armed:leader&&!menu&&!film?armed:id==='rival'&&g.enemy?1:id==='ibrahim'&&speaking?1:0,defeat:id==='rival'&&g.enemy?g.enemy.defeat||0:0})
     }
     camera(dt,menu,film)
-    let wind=weather==='dust'?2.5:weather==='wind'?1.5:.54
+    trail(p,t,dt,step,!menu&&!film,wind)
     const night=air(t,time,cam,zone,weather,g.o.preset,campLit,menu)
     village.update(t,wind,night);ground(t,wind,cam.position,g.o.preset)
-    g.sound.update(zone,yaw,weather,!!g.enemy,campLit)
-    renderer.render(scene,cam)
+    g.sound.update(zone,yaw,weather,!!g.enemy,campLit,film)
+    const aperture=film&&g.o.preset>=2?.74:menu&&g.o.preset>=2?.51:g.o.preset===4?.25:0
+    renderer.info.autoReset=false;renderer.info.reset()
+    post(scene,cam,menu?2.72:cam.position.distanceTo(wanted),aperture)
   }
   return {render,renderer,cam}
 }

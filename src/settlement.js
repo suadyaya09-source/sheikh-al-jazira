@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { settlementMaterials } from './settlementTextiles.js'
+import { addWorkyards } from './workyards.js'
 
 const PI=Math.PI, TAU=2*PI
 const timber=0xa46c43, oak=0x795036, dark=0x3c261e, ochre=0xd69159, stone=0xcc9d72, cream=0xffdfa7
@@ -862,6 +863,10 @@ export function buildSettlement(scene, height, addBox) {
   })
   group.add(new T.Mesh(tracks,trackMat))
   flush('Wolf Valley watchtower')
+  const updateCrafts=addWorkyards({
+    group,mats,site,frame,solid,section,rod,plank,box,lathe,pot,quad,face,ground,
+    random,choose,flush,lantern,post,awning,pool,banner,cushion
+  })
   decals(contact)
   const sunset=decals(bounce,true)
 
@@ -897,6 +902,7 @@ export function buildSettlement(scene, height, addBox) {
   function update(time,wind=0,night=0) {
     const strength=Math.min(1,Math.max(0,wind))
     const light=Math.min(1,Math.max(0,+night))
+    updateCrafts(time,strength,light)
     mats.lit.emissiveIntensity=.12+light*(2.68+.23*Math.sin(time*8))
     halo.uniforms.night.value=light
     halo.uniforms.time.value=time

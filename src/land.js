@@ -20,31 +20,32 @@ function geo(pos,col){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals()
   return g
 }
-function tree(rand){
+function tree(rand,distant=false){
   let p=[],c=[]
   function tri(a,b,d,col,f=1){p.push(...a,...b,...d);for(let i=0;i<3;i++)c.push(col.r*f,col.g*f,col.b*f)}
   let wood=new T.Color(0x785039),lean=rand()*.8-.4
   function trunk(t,a,r){return [lean*t*t+r*cos(a),6*t,r*sin(a)+.48*sin(t*2)]}
-  for(let j=0;j<38;j++){
+  for(let j=0;j<38;j+=distant?6:1){
     let r=.23+.08*(1-j/38)+.03*sin(j*.45)
     for(let k=0;k<10;k++){
       let a=k*.6283, b=a+.6283, u=trunk(j/38,a,r),v=trunk(j/38,b,r),
-        w=trunk((j+1)/38,b+.11,r+.055),q=trunk((j+1)/38,a+.11,r+.055)
+        w=trunk(Math.min(38,j+(distant?6:1))/38,b+.11,r+.055),q=trunk(Math.min(38,j+(distant?6:1))/38,a+.11,r+.055)
       tri(u,q,w,wood,.72+rand()*.8);tri(w,v,u,wood,.32+rand()*.9)
     }
   }
-  for(let j=0;j<22;j++){
+  for(let j=0;j<22;j+=distant?2:1){
     let a=j*2.4,r=2.4+rand()*1.4,up=.85+j*.115, droop=2.48+rand()*.6
     let col=new T.Color(j<4?0x937443:j%3===0?0x879248:0x657836)
     function f(t,o=0,down=0){let l=t*r*(1-.38*(j/22)**3)
       return [lean+cos(a)*l+sin(a)*o,5.97+up*t-droop*t*t-down,.44+sin(a)*l-cos(a)*o]}
-    for(let k=0;k<17;k++){
-      let t=k/17,b=t+1/17
+    let cuts=distant?6:19
+    for(let k=0;k<cuts;k++){
+      let t=k/cuts,b=t+1/cuts
       tri(f(t,-.06),f(b),f(t,.06),col,1.13)
       tri(f(t,.045),f(b,-.04),f(b,.045),col)
       for(let s of [-1,1]){
         let w=(.23+.34*sin(t*3.23))*(.7+rand()*.5)*(1-t**6)
-        let mid=f(t+.084,s*w*.7,w*.24),tip=f(t+.14,s*w,w*.74)
+        let mid=f(t+1.42/cuts,s*w*.7,w*.24),tip=f(t+2.1/cuts,s*w,w*.74)
         let h=.55+rand()*.76
         tri(f(t),mid,tip,col,h);tri(f(t),tip,f(b+.026),col,h*.86)
       }
@@ -74,11 +75,19 @@ export async function landscape(scene,addBox){
   let rand=seeded(),loader=new T.TextureLoader()
   const [rocks,tex,norm]=await Promise.all([new GLTFLoader().loadAsync('./wadi.glb'),loader.loadAsync('./sand.png'),loader.loadAsync('./wind.png')])
   tile(tex).colorSpace=T.SRGBColorSpace;tile(norm)
-  let sand=new T.MeshStandardMaterial({map:tex,normalMap:norm,normalScale:new T.Vector2(.72,.72),roughness:.96,vertexColors:true})
+  let sand=new T.MeshStandardMaterial({map:tex,normalMap:norm,normalScale:new T.Vector2(.55,.55),roughness:.96,vertexColors:true})
+  sand.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 macroUV=mat2(.38,-.29,.29,.38)*vMapUv;
+      vec4 grainMap=texture2D(map,macroUV);
+      float rockMix=smoothstep(.05,.41,1.-normalize(vNormal).y)*.15;
+      diffuseColor.rgb *= .76+vec3(.36,.53,.82)*grainMap.rgb;
+      diffuseColor.rgb += vec3(.012,.008,.002)*rockMix;`)
+  }
   let terrain=[]
   for(let i=-5;i<5;i++)for(let j=-5;j<5;j++){
     let x0=i*64+32,z0=j*64+32
-    let res=hypot(x0,z0)<165?64:24
+    let res=hypot(x0,z0)<120?56:hypot(x0,z0)<230?32:14
     let g=new T.PlaneGeometry(64,64,res,res).rotateX(-PI/2),a=g.attributes.position,uv=g.attributes.uv,cols=[]
     for(let v=0;v<a.count;v++){
       let x=x0+a.getX(v),z=z0+a.getZ(v),y=height(x,z)
@@ -108,7 +117,7 @@ export async function landscape(scene,addBox){
       addBox(X,Z,s*1.64,s*1.64,h,0,b);h*=.76;s*=.85
     }
   }
-  let palms=[[6.6,-8.7],[-5.2,-6.6],[8.2,-1.6],[-6.3,1.5],[16,1],[-17,2],[11,-24],[-11,-22],[-14,-24],[17,-26],[-4,-40],[-5.7,-49],[4,-59],[-4,-68],[14,12],[-9,15],[20,-14],[22,-15]]
+  let palms=[[6.6,-8.7],[-5.2,-6.6],[8.2,-1.6],[-6.3,1.5],[16,1],[-17,2],[11,-24],[-12.2,-22.25],[-14,-24],[17,-26],[-4,-40],[-5.7,-49],[4,-59],[-4,-68],[14,12],[-9,15],[20,-14],[22,-15]]
   for(let i=0;i<53;i++){
     let a=rand()*6.28,r=11+rand()*11;palms.push([-64+r*cos(a)*1.37,-39+r*sin(a)])
   }
@@ -146,26 +155,74 @@ export async function landscape(scene,addBox){
     transformed.x += wind*sin(iTime*1.52 + instanceMatrix[3].x + position.z)*(.027*max(0.,position.y-4.)+.024*min(1.,position.y));`)
   }
   let detail=[]
+  // Small gravel has just two asymmetric rings. Reserve the full sculpted
+  // sandstone for larger rocks and let the horizon use a coarse silhouette.
+  function eroded(seed,segments,levels){
+    let random=seeded(seed+603),p=[],c=[]
+    let rings=levels.map(([y,radius])=>Array.from({length:segments},(_,i)=>{
+      let a=i*2*PI/segments,k=radius*(1+.08*sin(3*a+seed)+random()*.14)
+      return [k*cos(a),y+.06*sin(a*3)+random()*.048,k*sin(a)]
+    }))
+    for(let j=1;j<levels.length;j++)for(let i=0;i<segments;i++){
+      let u=(i+1)%segments,a=rings[j-1],b=rings[j]
+      p.push(...a[i],...b[i],...a[u],...a[u],...b[i],...b[u])
+      let k=(.73+random()*.42)*(j%2?.82:1)
+      for(let v=0;v<6;v++)c.push(.48*k,.205*k,.102*k)
+    }
+    return geo(p,c)
+  }
   for(let i=0;i<6;i++){
     let g=rocks.scene.getObjectByName('rock'+i).geometry
     if(!g.attributes.color){let v=[];for(let j=0;j<g.attributes.position.count;j++)v.push(.52,.23,.12);g.setAttribute('color',new T.Float32BufferAttribute(v,3))}
+    let gravel=i>3?eroded(i,6,[[-.16,1],[.58,.89],[.92,0]]):null
+    let ridge=i<4?eroded(i,14,[[-.12,1.08],[.18,.97],[.28,.88],[.59,.81],[.71,.87],[.85,.76],[.98,.56],[1,0]]):null
     let bins=new Map()
     for(let item of formations[i]){
       let size=i<4?160:54,k=Math.floor(item[0]/size)+'/'+Math.floor(item[2]/size)
+      if(i<4&&hypot(item[0],item[2])>211)k+='h'
+      if(i>=4&&item[3]<.155)k+='s'
       if(!bins.has(k))bins.set(k,[])
       bins.get(k).push(item)
     }
     for(let items of bins.values()){
-      let m=instances(scene,g,mat,items,i<4&&hypot(items[0][0],items[0][2])<180)
+      let a=items[0],horizon=i<4&&hypot(a[0],a[2])>211
+      let m=instances(scene,horizon?ridge:i>=4&&a[3]<.155?gravel:g,mat,items,i<4&&!horizon)
       if(i>3)detail.push([m,items[0]])
     }
   }
-  instances(scene,tree(rand),leaves,trees)
-  instances(scene,tuft(rand),leaves,plants,false)
+  const canopy=tree(rand),distant=tree(rand,true),palmCells=[]
+  let groups=new Map()
+  for(let list of [trees,plants]){
+    groups.clear()
+    for(let a of list){
+      let k=Math.floor(a[0]/38)+'/'+Math.floor(a[2]/38)
+      if(!groups.has(k))groups.set(k,[])
+      groups.get(k).push(a)
+    }
+    let tuftMesh=tuft(rand)
+    for(let set of groups.values()){
+      let palm=list===trees,m=instances(scene,palm?canopy:tuftMesh,leaves,set,palm)
+      if(palm)palmCells.push([m,set])
+      else detail.push([m,set[0]])
+    }
+  }
   instances(scene,new T.PlaneGeometry(1,1).rotateX(-PI/2),shade(),shadows,false)
   let water=new T.Mesh(new T.CircleGeometry(14.5,70).rotateX(-PI/2),new T.MeshStandardMaterial({color:0x429b94,normalMap:norm.clone(),roughness:.18,metalness:.21,transparent:true,opacity:.86}))
+  water.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float f=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      vec3 sky=mix(fogColor,vec3(.18,.44,.68),clamp(ray.y,0.,1.));
+      outgoingLight=mix(outgoingLight,sky,.16+f*.75);
+      #include <opaque_fragment>`)
+  }
   water.material.normalMap.repeat.set(4,4);water.position.set(-64,-.14,-39);water.scale.z=.75;scene.add(water)
   return (t,w,cam,quality)=>{
+    for(let [m,set] of palmCells){
+      let close=set.some(a=>hypot(cam.x-a[0],cam.z-a[2])<[12,18,27,42,68][quality])
+      m.geometry=close?canopy:distant
+      m.castShadow=close
+    }
     for(let [m,a] of detail)m.visible=hypot(cam.x-a[0],cam.z-a[2])<(quality?85:53)
     time.value=t;wind.value=w;water.material.normalMap.offset.set(t*.02,t*.007)
     for(let m of terrain)m.visible=hypot(m.position.x-cam.x,m.position.z-cam.z)<(quality?265:140)
