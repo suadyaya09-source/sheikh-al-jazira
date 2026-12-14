@@ -119,7 +119,19 @@ export async function world(g,canvas){
       target.copy(cameraFocus)
       pos.set(-sin(yaw)*cos(tilt)*d,sin(tilt)*d,-cos(yaw)*cos(tilt)*d).add(target)
       pos.y=Math.max(height(pos.x,pos.z)+.23,pos.y)
-      pos.copy(sim.camera(target,pos))
+      const clear=sim.camera(target,pos)
+      // A low wall behind the shoulder can collapse the camera to the scarf.
+      // Try two steeper sight lines, preserving a swept path to the target.
+      if(clear.distanceTo(target)<1.96){
+        for(let rise of [1.9,3.4]){
+          const high=pos.clone()
+          high.y+=rise
+          const alt=sim.camera(target,high)
+          if(alt.distanceTo(target)>clear.distanceTo(target)+.32)clear.copy(alt)
+          if(clear.distanceTo(target)>2.4)break
+        }
+      }
+      pos.copy(clear)
       if(shake>.001){pos.x+=shake*sin(t*81);pos.y+=shake*cos(t*67);shake*=Math.exp(-dt*12)}
       fov+=(g.mode==='photo'?0:kin*6+ride*3)
     }
@@ -131,6 +143,13 @@ export async function world(g,canvas){
       cam.fov=blend(cam.fov,fov,dt*5)
     }
     cam.lookAt(wanted);cam.updateProjectionMatrix();last=style
+    if(style==='follow'){
+      const gap=cam.position.distanceTo(wanted)
+      if(gap<.96)hero.obj.root.visible=false
+      if(gap<1.16&&p.mounted)mare.obj.root.visible=false
+      for(let a of actors)if(a!==hero&&a!==mare&&a.obj.root.visible&&
+        hypot(cam.position.x-a.x,cam.position.z-a.z)<.68&&cam.position.y-a.y<2.45)a.obj.root.visible=false
+    }
   }
   let lastStep=0
   function render(dt){

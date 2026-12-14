@@ -95,7 +95,7 @@ export async function landscape(scene,addBox){
       let trail=smooth((2.1-abs(z+.54*x+2*sin(x*.25)))/1.5)
       let n=.99+.043*sin(x*1.31)*cos(z*.91)+.07*sin(x*.18+z*.15)
       let path=Math.max(road,trail)*.27
-      let dark=1-.33*Math.exp(-.1*(x*x+z*z))
+      let dark=(1-.33*Math.exp(-.1*(x*x+z*z)))*(1-.36*smooth((12.6-hypot(.75*(x+64),z+39))/2.35))
       cols.push((n-path)*dark,(n-path*1.15)*dark,(n-path*1.25)*dark)
       a.setY(v,y);uv.setXY(v,x/7,-z/7)
     }
@@ -213,7 +213,7 @@ export async function landscape(scene,addBox){
       float f=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
       vec3 sky=mix(fogColor,vec3(.18,.44,.68),clamp(ray.y,0.,1.));
-      outgoingLight=mix(outgoingLight,sky,.16+f*.75);
+      outgoingLight=mix(outgoingLight*vec3(.24,.72,.68),sky*vec3(.23,.65,.72),.15+.43*f);
       #include <opaque_fragment>`)
   }
   water.material.normalMap.repeat.set(4,4);water.position.set(-64,-.14,-39);water.scale.z=.75;scene.add(water)
