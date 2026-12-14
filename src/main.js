@@ -3,7 +3,8 @@ import {world,distance} from './world.js'
 import {sin,cos,PI,clamp,hypot,height} from './land.js'
 import {angleDiff} from './sim-navigation.js'
 import {fresh,goal,names,chapters,locations,command,trade,decide} from './story.js'
-import {prefs,setPrefs,save,load,bindings} from './store.js'
+import {startValley,inspectValley,hearSaqr,valley} from './valley.js'
+import {prefs,setPrefs,save,load,bindings,portable} from './store.js'
 import {Sound} from './sound.js'
 import {view,$,hint,clock} from './ui.js'
 
@@ -52,13 +53,19 @@ function restore(s){
 }
 function film(seq,replay=false){
   g.seq=seq;g.index=0;g.elapsed=0;g.replay=replay
-  g.shots=seq==='intro'?chapters[0].shots:seq==='muster'?chapters[1].shots:chapters[1].report
+  g.shots=seq==='salem'?valley.shots:seq==='saqr'?valley.report:seq==='intro'?chapters[0].shots:seq==='muster'?chapters[1].shots:chapters[1].report
   g.line=g.shots[0];show('film')
 }
 function nextShot(skip=false){
   g.elapsed=0
   if(!skip&&++g.index<g.shots.length){g.line=g.shots[g.index];show('film');return}
   if(g.replay){show('journal');return}
+  if(g.seq==='saqr'){
+    hearSaqr(g.s);checkpoint();show('result');return
+  }
+  if(g.seq==='salem'){
+    checkpoint();show('play');notify('اسلك طريق السوق إلى البوابة الشمالية ثم اتجه شرقًا','Ride through the market, leave by the north gate, then turn east');return
+  }
   if(g.seq==='report'){g.s.stage='decision';g.s.hour=4+1/6}
   checkpoint()
   if(g.seq==='muster'){
@@ -70,8 +77,10 @@ function council(){
   if(dist('council')>4.65){g.marker='council';show('play');notify('عُد إلى المجلس','Return to the council');return}
   if(p.mounted&&!mount())return
   if(g.s.stage==='free'){show('rest');return}
+  if(g.s.stage==='trail'){show('tribe');return}
   if(g.s.stage==='well'){show('tribe');return}
   sim.teleport(0,1.7);p.yaw=PI;g.face(PI);g.marker=null
+  if(g.s.stage==='saqr'){film('saqr');return}
   if(g.s.stage==='report'){film('report');return}
   g.choices=[];show('council')
 }
@@ -92,6 +101,9 @@ function choose(k){
 }
 function order(text){
   let id=command(text)
+  if(id==='market'){g.marker='merchant';show('play');return}
+  if(id==='guard'){talk('guard',g.s.chapter?['الحرس عند البئر والبوّابة الشمالية.','The guards hold the well and north gate.']:['ننتظر أمرك يا شيخ سعود.','We await your orders, Sheikh Saud.']);return}
+  if(id==='improve'){show('tribe');notify('اختر ريّ المزارع لتطوير موارد القبيلة','Choose irrigation to improve tribal resources');return}
   if(id==='treasury'){show('tribe');return}
   if(id==='council'){council();return}
   if(['mohammed','ibrahim'].includes(id)){talk(id);return}
@@ -125,7 +137,7 @@ function callHorse(){
 }
 function nearby(){
   let a=[]
-  for(let [id,r] of [['well',3.95],['merchant',2.6],['rival',3.7],['ibrahim',2.15],['mohammed',2.15],['council',4.65],['oasis',4.5],['wadi',5.3]]){
+  for(let [id,r] of [['well',3.95],['merchant',2.6],['rival',3.7],['ibrahim',2.15],['mohammed',2.15],['council',4.65],['oasis',4.5],['wadi',6.5],['smith',2.5],['farmer',2.8]]){
     if(id==='mohammed'&&g.s.orders[0]==='envoy')continue
     let d=dist(id)
     if(d<r)a.push([id,d])
@@ -136,6 +148,8 @@ function interact(){
   if(g.enemy)return
   let k=nearby()
   if(k==='council')council()
+  else if(k==='smith')talk(k,['تجد السرج المطرّز عند تاجر السوق وراء البوابة.','The trader beyond the gate sells embroidered saddles.'])
+  else if(k==='farmer')show('farm')
   else if(k==='ibrahim'||k==='mohammed')talk(k)
   else if(k==='merchant')show('shop')
   else if(k==='well'){
@@ -151,6 +165,8 @@ function interact(){
     g.aim=true;g.marker=null;g.draw=2
     p.yaw=Math.atan2(13-p.x,-10-p.z)
     notify('مبارزة تدريبية • غادر الحلبة لإنهائها','Sparring • Leave the ring to stop')
+  }else if(k==='wadi'&&inspectValley(g.s)){
+    g.marker=null;checkpoint();talk('wadi',valley.message)
   }else if(k==='oasis'||k==='wadi'){
     if(k==='oasis')p.hp=p.stamina=p.horseStamina=100
     talk(k,k==='oasis'?['استراح الفرسان في ظلّ النخيل وشربت الخيل.','The riders rest under the palms and water their horses.']:['آثار خيل كثيرة متجهة إلى الشرق.','Many hoofprints lead east.'])
@@ -177,6 +193,40 @@ function act(id){
     return
   }
   if(id==='menu'&&!g.home)commit()
+  if(id==='valley'){
+    if(startValley(s)){
+      g.marker=null;sim.teleport(0,1.7);p.yaw=PI;g.face(PI);checkpoint();commit('act3');film('salem')
+    }
+    return
+  }
+  if(id==='export'){
+    if(session&&!g.enemy)commit()
+    const slot=load('auto')||load('manual')
+    if(slot){
+      const data=URL.createObjectURL(new Blob([JSON.stringify(slot.state)],{type:'application/json'}))
+      let link=document.createElement('a');link.download='sheikh-save.json';link.href=data;link.click()
+      setTimeout(()=>URL.revokeObjectURL(data),2000)
+    }
+    return
+  }
+  if(id==='import'){
+    const input=document.createElement('input');input.type='file';input.accept='.json'
+    input.onchange=async()=>{
+      const f=input.files[0],game=f&&f.size<16385&&portable(await f.text())
+      if(!game){notify('ملف الحفظ غير صالح','Invalid save file');return}
+      if(save('import',game)){show('saves');notify('أُضيف الحفظ المستورد','Imported save added')}
+    };input.click();return
+  }
+  if(id==='farm-invest'||id==='recruit'){
+    const farm=id==='farm-invest',cost=farm?350:250
+    if(s.silver<cost||(farm?(s.farms||0)>=3:(s.recruits||0)>=50)||s.stage!=='free'&&!farm){
+      notify('لا يمكن تنفيذ الطلب حاليًا','Order unavailable');return
+    }
+    s.silver-=cost
+    if(farm){s.farms=(s.farms||0)+1;s.food+=5}
+    else{s.recruits=(s.recruits||0)+5;s.riders+=5;s.allocation[3]+=5}
+    s.leadership+=1;commit();show(mode);sound.play('confirm');return
+  }
   if(id==='save'){
     if(g.enemy){notify('أكمل التدريب قبل الحفظ','Finish training before saving');return}
     if(commit('manual'))notify('حُفظت الرحلة','Journey saved')
@@ -190,7 +240,7 @@ function act(id){
   if(id==='issue'){
     if(!decide(s,g.choices)){notify('اختر أمرك أولًا','Choose your order first');return}
     g.choices=[];sound.play('confirm');checkpoint()
-    if(s.stage==='well')film('muster')
+    if(s.stage==='well'){commit('act2');film('muster')}
     else show('result')
     return
   }
@@ -340,6 +390,7 @@ function tick(dt){
   s.age+=dt
   s.hour=(s.hour+dt*(s.stage==='free'?.029:.0018))%24
   const epoch=Math.floor(s.age/98)
+  if(s.farms&&Math.floor(s.age/60)!==Math.floor((s.age-dt)/60))s.food+=s.farms
   if(epoch!==Math.floor((s.age-dt)/98))s.weather=['clear','wind','dust','clear','rain','clear'][epoch%6]
   saveIn-=dt
   if(saveIn<=0&&!g.enemy){commit();saveIn=19}
@@ -349,7 +400,7 @@ function hud(){
   let s=g.s,k=nearby(),nearHorse=distance(p,h)<2.9
   let [place,ar,en]=goal(s),id=g.marker||place
   let mark=id?coords(id):null,heading=g.heading()
-  let text=[s.stage,o.lang,k,nearHorse,p.mounted,clock(s.hour),g.enemy?.hp,g.marker].join(':')
+  let text=[s.stage,s.chapter,o.lang,k,nearHorse,p.mounted,clock(s.hour),g.enemy?.hp,g.marker].join(':')
   if(text!==prevHUD){
     prevHUD=text
     $('objective').innerHTML=`<b>${chapters[s.chapter].title[o.lang]}</b>${g.marker?n(id):t(ar,en)}`

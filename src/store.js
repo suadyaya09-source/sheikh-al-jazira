@@ -6,7 +6,7 @@ export function prefs(){
   try{
     let p=JSON.parse(localStorage.getItem(PREFIX+'options'))
     if(!p)return d
-    for(let k of ['lang','preset','volume','music','fov','sense'])if(Number.isInteger(p[k])&&p[k]>=0&&p[k]<=(k==='lang'?1:k==='preset'?3:100))d[k]=p[k]
+    for(let k of ['lang','preset','volume','music','fov','sense'])if(Number.isInteger(p[k])&&p[k]>=0&&p[k]<=(k==='lang'?1:k==='preset'?4:100))d[k]=p[k]
     d.fov=Math.max(40,Math.min(80,d.fov))
     for(let k of ['large','shake'])if(typeof p[k]==='boolean')d[k]=p[k]
     for(let k in d.bindings)if(/^(Key[A-Z]|Space|ShiftLeft|AltLeft|ControlLeft|Mouse[012]|Digit[0-9])$/.test(p.bindings?.[k]))d.bindings[k]=p.bindings[k]
@@ -17,6 +17,7 @@ export function setPrefs(p){try{localStorage.setItem(PREFIX+'options',JSON.strin
 // A save points to a reachable checkpoint. Chapter one ends either with a
 // single alternate ending or with Saud's plan unlocking the next council.
 function validHistory({chapter,stage,orders}){
+  if(chapter===2)return ['trail','saqr','free'].includes(stage)&&orders.length===2&&orders[0]==='plan'&&orders[1]==='plan2'
   if(chapter===0){
     if(stage==='order')return orders.length===0
     return stage==='free'&&orders.length===1&&orders[0]!=='plan'&&
@@ -31,7 +32,7 @@ function validHistory({chapter,stage,orders}){
 }
 export function migrate(o){
   if(o?.version===1)o={...fresh(),...o,version:2}
-  if(o?.version!==2||![0,1].includes(o.chapter)||!['order','well','report','decision','free'].includes(o.stage))return null
+  if(o?.version!==2||![0,1,2].includes(o.chapter)||!['order','well','report','decision','free','trail','saqr'].includes(o.stage))return null
   for(let [k,value] of Object.entries(fresh())){
     if(typeof value==='number'&&(!Number.isFinite(o[k])||o[k]<0||o[k]>1e8))return null
     if(typeof value==='boolean'&&typeof o[k]!=='boolean')return null
@@ -40,9 +41,24 @@ export function migrate(o){
   if(o.hp>100||o.hour>=24||o.stamina>100||o.horseStamina>100||o.tack>1||!['clear','wind','rain','dust'].includes(o.weather))return null
   if(o.allocation.length!==4||o.allocation.some(x=>!Number.isInteger(x)||x<0)||o.allocation.reduce((a,b)=>a+b,0)!==o.riders)return null
   if(!validHistory(o))return null
+  if(o.farms!==undefined&&(!Number.isInteger(o.farms)||o.farms<0||o.farms>3))return null
+  if(o.recruits!==undefined&&(!Number.isInteger(o.recruits)||o.recruits<0||o.recruits>50))return null
+  for(let k of ['silver','riders','camels','food','tack'])if(!Number.isInteger(o[k]))return null
+  if((o.recruits||0)%5||o.riders!==350+(o.recruits||0))return null
+  if(o.at[2]**2>1e12||o.horse[2]**2>1e12)return null
   if(o.flags.length!==new Set(o.flags).size||o.flags.some(f=>!['alliance','mobilize'].includes(f)))return null
   for(let v of [o.at,o.horse])if(v.length!==3||v.some(x=>!Number.isFinite(x))||Math.max(Math.abs(v[0]),Math.abs(v[1]))>201)return null
   return o
+}
+export function portable(source){
+  if(typeof source!=='string'||source.length>16384)return null
+  try {
+    let state=migrate(JSON.parse(source))
+    if(!state)return null
+    const valid=new Set([...Object.keys(fresh()),'farms','recruits'])
+    if(Object.keys(state).some(k=>!valid.has(k)))return null
+    return state
+  } catch {return null}
 }
 function checksum(s){let n=5381;for(let i=0;i<s.length;i++)n=Math.imul(n,33)^s.charCodeAt(i);return n>>>0}
 function unpack(v){

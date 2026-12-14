@@ -1,6 +1,8 @@
 // Arabic dialogue transcribed from the author's القصة (1).docx.
 // The English track is an adaptation. See README for the boundary of playable content.
+import {valley} from './valley.js'
 export const names={
+  salem:['سالم بن راشد','Salem ibn Rashid'],saqr:['صقر','Saqr'],smith:['النحّاس','Coppersmith'],farmer:['المزارع','Farmer'],
   saud:['سعود بن يحيى البلوي','Saud ibn Yahya Al-Balawi'],
   mohammed:['العم محمد','Uncle Mohammed'],ibrahim:['العم إبراهيم','Uncle Ibrahim'],
   messenger:['الفارس','The rider'],guard:['الحارس','The guard'],
@@ -50,15 +52,17 @@ export const chapters=[
       ['peace','إرسال رسول للسبعين','Approach the riders','تعرّف على هويتهم','Learn who they are'],
       ['plan2','خطة سعود','Saud’s plan','اسمع الرجل وأرسل صقرًا شرقًا ووجّه رسالة للفرسان','Hear the stranger, send Saqr east and warn the riders']
     ]
-  }
+  },valley
 ]
-export const locations={council:[0,1.7],mohammed:[-1.74,0],ibrahim:[1.74,0],rival:[13,-10],gate:[0,-28],merchant:[4,-42],well:[-7,-45],stable:[7,-20],oasis:[-50,-39],wadi:[66,-93]}
+export const locations={smith:[-7.7,-21.9],farmer:[25,-16],council:[0,1.7],mohammed:[-1.74,0],ibrahim:[1.74,0],rival:[13,-10],gate:[0,-28],merchant:[4,-42],well:[-7,-45],stable:[7,-20],oasis:[-50,-39],wadi:[66,-93]}
 export function fresh(){
   return {version:2,chapter:0,stage:'order',orders:[],flags:[],silver:8000,camels:1200,riders:350,prestige:85,
     diplomacy:0,leadership:0,sword:0,riding:0,mohammed:50,ibrahim:50,food:2,tack:0,owned:false,
     hour:2,weather:'clear',age:0,allocation:[0,0,0,350],at:[0,1.7,Math.PI],horse:[5,-5,Math.PI],mounted:false,hp:100,stamina:100,horseStamina:100}
 }
 export function goal(s){
+  if(s.stage==='trail')return ['wadi','تفقّد مرقب وادي الذئاب','Inspect the Wolf Valley lookout']
+  if(s.stage==='saqr')return ['council','عُد لسماع تقرير صقر','Return for Saqr’s report']
   if(s.stage==='order')return ['council','أصدر أمرك في المجلس','Give the council your order']
   if(s.stage==='well')return ['well','تفقّد حرس بئر القرية','Inspect the guard at the village well']
   if(s.stage==='report')return ['council','عُد إلى المجلس لسماع الكشّاف','Return to hear the scout’s report']
@@ -93,6 +97,7 @@ export function decide(s,keys){
 // Keep the specific council decisions ahead of generic words like "envoy".
 // A recognized intent still needs to pass decide() or trade() before applying.
 const intents=[
+  ['market',/سوق|\bmarket\b/],['guard',/قا[يئ]د الحرس|\bguard\b/],['improve',/طور موارد|موارد القبيل|\bimprove resources\b/],
   ['treasury',/خزين|خزن|فضه|فضة|\b(?:treasury|treasures?|silver)\b/],
   ['alliance',/حلفاء|تحالف|\b(?:allies|alliances?)\b/],
   ['plan2',/صقر|\bsaqr\b/],
