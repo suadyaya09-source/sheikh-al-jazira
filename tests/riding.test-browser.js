@@ -4,7 +4,7 @@
  * Inputs go through Playwright. The metrics interface is read-only.
  */
 import {chromium} from 'playwright'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
@@ -15,7 +15,24 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const output=resolve(root,process.env.QA_FRAMES||'screenshots')
 await mkdir(output,{recursive:true})
 const browser=await chromium.launch({headless:true,channel:process.env.QA_BROWSER||'chrome'})
-const page=await browser.newPage({viewport:{width:1600,height:900}})
+const recording=process.env.RECORD_DIR
+const page=await browser.newPage({viewport:recording?{width:1280,height:720}:{width:1600,height:900},
+  recordVideo:recording?{dir:recording,size:{width:1280,height:720}}:undefined})
+// Tee the game's own audio output. No microphone or desktop capture is involved.
+if(recording)await page.addInitScript(()=>{
+  const connect=AudioNode.prototype.connect
+  AudioNode.prototype.connect=function(dest,...rest){
+    if(dest===this.context.destination&&!window.audioLog){
+      let stream=this.context.createMediaStreamDestination()
+      connect.call(this,stream)
+      let recorder=new MediaRecorder(stream.stream),chunks=[]
+      recorder.ondataavailable=e=>chunks.push(e.data)
+      window.audioLog={recorder,chunks,at:performance.now()}
+      recorder.start(500)
+    }
+    return connect.call(this,dest,...rest)
+  }
+})
 const issues=[]
 page.on('pageerror',err=>issues.push(err.message))
 page.on('console',m=>{if(m.type()==='error')issues.push(m.text())})
@@ -45,8 +62,16 @@ async function move(axis,destination){
 try{
   await page.goto(url.href,{waitUntil:'domcontentloaded'})
   await wait(()=>window.readScene?.().mode==='menu',null,60000)
+  if(recording)await page.waitForTimeout(2600)
   await action('new')
+  if(recording){
+    await page.waitForTimeout(3800)
+    await key('Space');await page.waitForTimeout(3700)
+    await key('Space');await page.waitForTimeout(2600)
+    await key('Space');await page.waitForTimeout(2600)
+  }
   await action('skip')
+  if(recording)await page.waitForTimeout(1600)
   await action('choose-scout')
   await action('issue')
   await action('rest')
@@ -57,6 +82,7 @@ try{
   assert.ok(start.hour>=6&&start.hour<7)
 
   // Walk past the hearth and poles to the horse, then jump while moving.
+  if(recording)await page.waitForTimeout(2100)
   await move('x',2.63)
   await move('z',-4.93)
   const approach=await read()
@@ -77,7 +103,7 @@ try{
   await page.mouse.down({button:'middle'})
   await page.mouse.move(200,392,{steps:3})
   await wait(n=>window.readScene().stats.frames>=n,ride.stats.frames+6)
-  await capture('horseback')
+  if(!recording)await capture('horseback')
   await page.mouse.move(670,450,{steps:3})
   await page.mouse.up({button:'middle'})
   await key('Escape')
@@ -115,7 +141,7 @@ try{
   await page.mouse.down({button:'left'})
   await page.mouse.up({button:'left'})
   await wait(()=>window.readScene().player.attack>.29)
-  await capture('sparring')
+  if(!recording)await capture('sparring')
   await wait(()=>window.readScene().enemy?.hp<80)
   log('first contact',await read())
   let attacks=1
@@ -138,4 +164,25 @@ try{
 }catch(err){
   console.error(issues,await read().catch(()=>null))
   throw err
-}finally{await browser.close()}
+}finally{
+  if(recording){
+    await page.waitForTimeout(1800)
+    const result=await page.evaluate(async()=>{
+      const {recorder,chunks,at}=window.audioLog
+      await new Promise(resolve=>{recorder.onstop=resolve;recorder.stop()})
+      const src=await new Promise(resolve=>{
+        let reader=new FileReader()
+        reader.onloadend=()=>resolve(reader.result)
+        reader.readAsDataURL(new Blob(chunks))
+      })
+      return {src,at,now:performance.now()}
+    }).catch(()=>null)
+    if(result){
+      await writeFile(resolve(recording,'sound.webm'),Buffer.from(result.src.split(',')[1],'base64'))
+      await writeFile(resolve(recording,'time.json'),JSON.stringify({at:result.at,now:result.now}))
+    }
+    await page.close()
+    await page.video().saveAs(resolve(recording,'play.webm'))
+  }
+  await browser.close()
+}
