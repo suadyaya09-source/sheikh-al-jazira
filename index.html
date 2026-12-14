@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a1116">
+<title>شيخ الجزيرة · Sheikh Al-Jazira</title><link rel="icon" href="./emblem.svg">
+</head>
+<body>
+<canvas id="world" aria-label="شيخ الجزيرة"></canvas>
+<div id="shade"></div>
+<div id="hud" hidden>
+  <div id="compass" dir="ltr"><div id="scale"></div><b>◆</b></div>
+  <div id="objective"></div><div id="target"></div>
+  <div id="condition"><div id="crest"></div><div><small id="hero"></small><meter max="100" value="100" id="hp"></meter><meter max="100" value="100" id="st"></meter></div></div>
+  <div id="hints"></div><div id="prompt"></div>
+</div>
+<main id="ui"><div class="loading"><img src="./emblem.svg" width="90"><h1>شيخ الجزيرة</h1><progress></progress></div></main>
+<div id="toast" role="status"></div>
+<script type="module" src="./src/main.js"></script></body></html>

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+screenshots/
+reports/
+*.log
+.vite/
+.env*
+*.zip
+
+
+.openai/
+
